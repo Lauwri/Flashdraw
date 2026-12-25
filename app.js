@@ -52,14 +52,15 @@ function dismiss() {
   modal.replaceChildren();
 }
 function help() {
-  show(`<h2>How to play</h2><ol>
- <li>Make teams of two or more. Choose <strong>New game</strong> on the drawing phone.</li>
- <li>Scan the QR code with a teammate’s phone, or choose <strong>Join game</strong> and type the code. Enable its camera. Other phones can watch.</li>
- <li>Turn on the drawer’s flashlight. Face the screen toward yourself. Aim the light below eye level at the camera from about two metres away.</li>
- <li>Keep the camera still. Draw a practice loop, then start. <strong>Hold to draw</strong> and release to move. No talking, letters or numbers from the drawer.</li>
- <li>Call out guesses. The drawer taps <strong>Got it!</strong> for a point or <strong>Skip</strong> for a new word. Two skips per turn. Clear retries the same word.</li>
- <li>Pass the phones after each turn. The highest score wins after equal turns. Ties get 20 seconds each.</li></ol>
- <p class="small">No connection? Play without pairing and open Try the light tracker on the second phone. That phone controls the pen and clears between words.</p><br>${primary('dismiss', 'Got it')}`);
+  show(`<h2>How to play</h2>
+  <p>Make at least two teams of two or more. The drawer faces the camera with their back to the TV. Only guessers can watch the sketch during a turn.</p>
+  <ol>
+  <li><strong>One phone</strong> · A teammate holds the phone with the screen facing the guessers. Start the turn, let the drawer privately hold to see each word, then turn the screen back to the team.</li>
+  <li><strong>One phone + TV</strong> · Mirror the phone using your device controls. Use paper cards or ask an opponent to whisper each word. The app keeps words off the screen.</li>
+  <li><strong>Paired phones</strong> · Open a room on the drawer’s phone. Scan the code with the guessing phone, select a tracker and enable its camera. Mirror only the guessing phone. The drawer holds to draw and releases to move.</li>
+  </ol>
+  <p>To draw by hand, extend your index finger and curl it to lift the pen. Draw silently without letters or numbers. Call out guesses and tap <strong>Got it!</strong> for a point. Two skips per turn. The clock keeps running between words.</p><br>
+  <p>Rotate drawers each round. The highest score wins after equal turns. Ties get 20 seconds each.</p><br>${primary('dismiss', 'Got it')}`);
 }
 let view = 'home',
   match = null,
@@ -67,7 +68,7 @@ let view = 'home',
   code = '',
   network,
   peers = new Set(),
-  cameras = new Set(),
+  cameras = new Map(),
   lead = '',
   remote = {},
   message = '',
@@ -120,10 +121,11 @@ function shutdown() {
   network = null;
   peers.clear();
   cameras.clear();
+  clearCards();
   lead = '';
   message = '';
   remote = {};
-  camera?.stop();
+  camera?.destroy();
   camera = null;
   camBusy = camOn = false;
   camFailure = '';
@@ -154,7 +156,7 @@ function exitGame() {
   if (view === 'home') return;
   if (match || view === 'guest')
     show(
-      `<h2>${match ? 'End this game?' : 'Leave the room?'}</h2><p>${match ? 'This clears the scores and disconnects the other phones.' : 'You can rejoin with the same room code.'}</p><br><div class="row">${button('dismiss', 'Stay')}${button('home', match ? 'End game' : 'Leave', 'accent')}</div>`,
+      `<h2>${match ? 'End this game?' : 'Leave the room?'}</h2><p>${match ? (settings.single ? 'This clears the scores.' : 'This clears the scores and disconnects the other phones.') : 'You can rejoin with the same room code.'}</p><br><div class="row">${button('dismiss', 'Stay')}${button('home', match ? 'End game' : 'Leave', 'accent')}</div>`,
     );
   else home();
 }
@@ -178,17 +180,43 @@ function teamButtons() {
 function setup() {
   render(
     'setup',
-    page(`${kicker('Drawing phone')}<h2>Set up your game</h2><p>Enter your teams and how many people are on each.</p>
+    page(`<h2>Set up your game</h2>
+ <label for="devices">How are you playing?</label>
+ <select id="devices">
+ <option value="one">One phone · Hand or marker</option>
+ <option value="tv">One phone + TV · Hand or marker</option>
+ <option value="paired">Paired phones · All trackers</option>
+ </select>
+ <p class="small" id="deviceHint" role="status"></p><hr>
+ <h3>Teams</h3>
  <div id="teams" class="stack"></div>${b('add', '+ Add team')}
  <hr><div class="row settings"><div><label for="duration">Turn time</label><select id="duration">${[30, 45, 60, 90, 120].map((s) => `<option value="${s}">${s} seconds</option>`).join('')}</select></div>
  <div><label for="language">Word deck</label><select id="language"><option value="en">English</option><option value="fi">Suomi</option></select></div></div>
- <p class="small" style="margin:15px 0 23px">Everyone draws in turn. Smaller teams repeat players so every team gets the same time.</p>
+ ${b('cards', 'Print shuffled word cards')}
+ <p class="small" style="margin:15px 0 23px">Everyone draws in turn. The drawer must keep the sketch out of sight.</p>
  ${primary('create', 'Create room')}${b('home', 'Back')}`),
   );
   for (const team of settings?.teams || [{ name: 'Lynx' }, { name: 'Otters' }])
     addTeam(team.name, team.size);
   $('#duration').value = settings?.seconds || 60;
   $('#language').value = settings?.language || 'en';
+  const devices = $('#devices');
+  devices.value = settings?.devices || 'one';
+  devices.onchange = () => {
+    const paired = devices.value === 'paired',
+      tv = devices.value === 'tv';
+    put(
+      '#deviceHint',
+      paired
+        ? 'Keep the word on this phone. Mirror only the guessing phone to a TV.'
+        : tv
+          ? 'Print cards before mirroring or have an opponent whisper each word. Mirror this screen to the TV.'
+          : 'Peek privately, then face the rear camera. If you mirror your screen, choose One phone + TV.',
+    );
+    visible('[data-go="cards"]', tv);
+    put('[data-go="create"]', paired ? 'Create room' : 'Continue to practice');
+  };
+  devices.onchange();
 }
 function create() {
   const teams = Array.from(document.querySelectorAll('.teamRow'), (el) => ({
@@ -197,10 +225,20 @@ function create() {
   }));
   if (teams.some((t) => !t.name) || new Set(teams.map((t) => t.name.toLowerCase())).size !== teams.length)
     return notify('Give each team a different name.');
-  settings = { teams, seconds: +$('#duration').value, language: $('#language').value };
+  clearCards();
+  const devices = $('#devices').value;
+  settings = {
+    teams,
+    seconds: +$('#duration').value,
+    language: $('#language').value,
+    devices,
+    single: devices !== 'paired',
+    tv: devices === 'tv',
+  };
   match = new Match({ ...settings, words: FLASH_WORDS[settings.language] });
-  startNetwork(newCode(), true);
   keepAwake();
+  if (settings.single) return singleScreen();
+  startNetwork(newCode(), true);
   pair();
 }
 function join() {
@@ -259,8 +297,8 @@ function pair() {
     'pair',
     page(
       `${kicker('Connect the phones')}<h2>Bring in your team</h2>
- <p>Scan with a teammate’s phone, or choose <strong>Join game</strong> and enter the code. Then tap <strong>Enable camera</strong>.</p>
- ${pairContent()}${statusHTML}<hr><p class="small">Pairing uses PeerJS. Camera video stays on the filming phone. Only the drawer sees the secret word.</p>
+ <p>Scan with a teammate’s phone, or choose <strong>Join game</strong> and enter the code. Choose a tracker and tap <strong>Enable camera</strong>.</p>
+ ${pairContent()}${statusHTML}<hr><p class="small">Keep this screen private. If using a TV, mirror the guessing phone and have the drawer face away from the TV.</p>
  <div class="stack">${primary('prepare', 'Continue to practice')}</div>${b('manual', 'Play without pairing')}`,
       'narrow',
     ),
@@ -269,8 +307,8 @@ function pair() {
   refreshStatus();
 }
 function manual() {
-  show(`<h2>Play without pairing</h2><p>On the second phone, choose <strong>Try the light tracker</strong> and enable the camera. It draws whenever the light is visible. The guesser can pause the trail and clear after each word.</p><br>
- <p>Or draw with your finger directly on the preview. Keep the secret word hidden.</p><br>${primary('offline', 'Continue unpaired')}${b('dismiss', 'Keep pairing')}`);
+  show(`<h2>Play without pairing</h2><p>On the second phone, choose <strong>Try the trackers</strong> and enable the camera. Select a tracker. Ink follows the hand, light or marker automatically. The guesser can pause the trail and clear after each word.</p><br>
+ <p>Keep this screen private. The guessing phone shows the drawing.</p><br>${primary('offline', 'Continue unpaired')}${b('dismiss', 'Keep pairing')}`);
 }
 
 function startNetwork(value, host) {
@@ -286,7 +324,7 @@ function startNetwork(value, host) {
       if (host) {
         broadcast(id);
         network.send({ t: 'snapshot', data: points }, id);
-      } else if (camOn) network.send({ t: 'camera', on: true });
+      } else if (camOn) announceCamera();
       refreshStatus();
     },
     close(id) {
@@ -301,21 +339,47 @@ function startNetwork(value, host) {
     },
     message(id, pkt) {
       if (host) {
-        if (pkt.t === 'camera') setCamera(id, pkt.on === true);
+        if (pkt.t === 'camera') setCamera(id, pkt.on === true, pkt.mode);
         if (id === lead && pkt.t === 'point' && (pkt.p === null || validPoint(pkt.p))) track(pkt.p);
       } else receive(pkt);
     },
   });
 }
-function setCamera(id, on) {
-  if (on) cameras.add(id);
+const trackers = {
+  light: {
+    label: 'Flashlight',
+    ready: 'Light in view',
+    cue: 'Aim the flashlight at the camera.',
+    tip: 'Tap the actual light to lock on. Keep the beam below eye level.',
+  },
+  hand: {
+    label: 'Hand',
+    ready: 'Finger in view',
+    cue: 'Show your hand with one finger up.',
+    tip: 'Keep your whole hand in view. Point to draw and curl your index finger to lift.',
+  },
+  marker: {
+    label: 'Marker',
+    ready: 'Marker in view',
+    cue: 'Show the coloured marker.',
+    tip: 'Use a vivid sticker or pen cap. Tap its colour in the video to select it.',
+  },
+};
+const leadMode = () => cameras.get(lead) || 'light';
+function announceCamera() {
+  network?.send({ t: 'camera', on: true, mode: camera.mode });
+}
+function setCamera(id, on, mode) {
+  const oldMode = leadMode(),
+    old = lead;
+  if (on) cameras.set(id, mode === 'hand' || mode === 'marker' ? mode : 'light');
   else cameras.delete(id);
-  const old = lead;
-  lead = cameras.values().next().value || '';
-  if (old !== lead) {
+  lead = cameras.keys().next().value || '';
+  if (lead && leadMode() !== 'light' && (torch || torchPending)) torchOff();
+  if (old !== lead || oldMode !== leadMode()) {
     releasePen();
     track(null);
-    notify(lead ? 'Camera connected' : 'Camera disconnected');
+    notify(lead ? trackers[leadMode()].label + ' connected' : 'Camera disconnected');
   }
   refreshStatus();
   broadcast();
@@ -353,6 +417,10 @@ function receive(pkt) {
   switch (pkt.t) {
     case 'state':
       if (!['ready', 'playing', 'count', 'result', 'finished'].includes(pkt.phase)) return;
+      if (camOn && pkt.phase === 'ready' && remote.phase !== 'ready') {
+        camera.reset();
+        cameraGap();
+      }
       remote = { ...pkt, at: Date.now() };
       guestInfo();
       break;
@@ -424,14 +492,15 @@ function paint(p, start = false, share = true) {
   const d = { x: +p.x.toFixed(5), y: +p.y.toFixed(5), start: start || !lastDot };
   points.push(d);
   if (points.length > 5000) points.shift();
-  renderDot(d);
+  if (view === 'host' && match.phase === 'playing') lastDot = d;
+  else renderDot(d);
   if (share && match) network?.send({ t: 'stroke', p: d });
 }
 function moveCursor(p) {
   cursor = p;
   const e = $('#cursor');
   if (!e) return;
-  e.hidden = !p;
+  e.hidden = !p || (view === 'host' && match.phase === 'playing');
   if (p) {
     e.style.left = p.x * 100 + '%';
     e.style.top = p.y * 100 + '%';
@@ -460,7 +529,7 @@ function track(p) {
   lastSeen = Date.now();
   if (localPointer !== null) return;
   if (!p || gap > 250) {
-    if (pen) notify('Light lost. Press again to draw.');
+    if (pen) notify('Tracking lost. Press again to draw.');
     lastDot = null;
     releasePen();
   }
@@ -501,7 +570,7 @@ function bindPad() {
   const pad = $('#pad');
   function down() {
     if (!lead || countUntil || pen || localPointer !== null) return;
-    if (!cursor || Date.now() - lastSeen > 350) return notify('Centre the light in the camera.');
+    if (!cursor || Date.now() - lastSeen > 350) return notify(trackers[leadMode()].cue);
     pen = true;
     pad.classList.add('held');
     pad.setAttribute('aria-pressed', 'true');
@@ -539,19 +608,26 @@ function updateHUD(team, pts, ms, dur) {
 }
 function hostStatus() {
   if (view !== 'host') return;
-  const hasLight = !!cursor && Date.now() - lastSeen < 350;
+  const inView = !!cursor && Date.now() - lastSeen < 350;
+  const mode = leadMode(),
+    tracker = trackers[mode];
+  const playing = match.phase === 'playing';
   const msg = lead
-    ? hasLight
-      ? 'Light in view. Hold to draw.'
-      : 'Centre the light in the camera.'
+    ? inView
+      ? tracker.ready + (pen ? ' · Drawing' : ' · Hold to draw')
+      : tracker.cue
     : !network
-      ? 'Unpaired. Use the other phone’s light tracker.'
+      ? 'The other phone controls the pen.'
       : peers.size
-        ? 'Enable a camera or draw on the preview.'
-        : 'Tap the room code to pair, or draw on the preview.';
+        ? playing
+          ? 'Draw by touch below. Only guessers see the ink.'
+          : 'Enable a camera or try the touch pad.'
+        : 'Tap the room code to pair a guessing phone.';
   put('#status', msg);
-  $('#status')?.classList.toggle('mint', !!lead && hasLight);
+  $('#status')?.classList.toggle('mint', !!lead && inView);
   visible('#pad', !!lead);
+  visible('#torch', mode === 'light');
+  visible('#board', !playing || (!lead && !!network));
   if ($('#pad')) $('#pad').disabled = !!countUntil;
   put('#torch', torchPending ? 'Starting light…' : torch ? 'Turn off flashlight' : 'Turn on flashlight');
 }
@@ -562,13 +638,14 @@ function hostScreen() {
     page(
       `${hud}<div class="center prompt">${kicker(playing ? 'Your secret word' : `${roundText()} · Drawer ${match.drawer}`)}
  <h2 id="prompt">${playing ? esc(match.word) : 'Practice a stroke'}</h2></div>
+ ${playing ? '<p class="small center">Face away from the TV. Only guessers see your drawing.</p>' : ''}
  ${board}${statusHTML}
  <div class="controls">
  ${button('pen', '<i data-icon="pen"></i>Hold to draw', 'primary', 'id="pad" aria-pressed="false"')}
  <div class="row">${button('clear', 'Clear')}${playing ? button('skip', `Skip (${match.skips})`, '', 'id="skip"') : ''}
  ${playing ? button('correct', 'Got it! +1', 'accent') : button('start', `Start ${match.duration}s`, 'accent')}</div></div>
  ${button('torch', 'Turn on flashlight', 'textbtn', 'id="torch"')}`,
-      'play',
+      playing ? 'play blind' : 'play',
     ),
   );
   $('#prompt').classList.toggle('long', match.word.length > 10);
@@ -617,9 +694,13 @@ function finishTurn() {
     page(
       `${kicker(`${roundText()} · ${esc(m.team.name)}`)}
  <h2>Time’s up! <span class="mint">+${m.points}</span></h2>
- ${board}<p class="center">Last word &nbsp;<strong>${esc(m.word)}</strong></p>
- <div class="history">${m.history.map((a) => `<span class="${a.correct ? 'mint' : 'yellow'}">${esc(a.word)} ${a.correct ? '+1' : 'skip'}</span>`).join('')}</div>${scores()}
- ${primary('next', 'Continue')}<p class="small center">Switch off any manually enabled flashlight.</p>`,
+ ${board}${
+   settings.tv
+     ? ''
+     : `<p class="center">Last word &nbsp;<strong>${esc(m.word)}</strong></p>
+ <div class="history">${m.history.map((a) => `<span class="${a.correct ? 'mint' : 'yellow'}">${esc(a.word)} ${a.correct ? '+1' : 'skip'}</span>`).join('')}</div>`
+ }${scores()}
+ ${primary('next', 'Continue')}<p class="small center">${settings.single ? 'Pass the phone to the next team.' : 'Switch off any manually enabled flashlight.'}</p>`,
       'narrow',
     ),
   );
@@ -648,19 +729,23 @@ function next() {
         'narrow',
       ),
     );
-  } else hostScreen();
+  } else if (settings.single) singleScreen();
+  else hostScreen();
 }
 
 function guest(lab = false) {
   render(
     lab ? 'lab' : 'guest',
     page(
-      `${lab ? `${kicker('Camera practice')}<h2>Light tracker</h2>` : hud}
+      `${lab ? kicker('Camera practice') : hud}
  <h3 id="cue" class="center">${lab ? 'Try a circle in the air' : 'Joining room…'}</h3>
+ <div class="modes" role="group" aria-label="Tracking method">${Object.entries(trackers)
+   .map(([id, t]) => button('tracker', t.label, '', `data-mode="${id}" aria-pressed="false"`))
+   .join('')}</div>
  ${board}${statusHTML}
  <div class="controls">
  ${button('cam', '<i data-icon="camera"></i>Enable camera', 'primary', 'id="camBtn"')}
- <div class="row" id="tools" hidden>${button('feed', 'Hide video')}${button('reset', 'Re-centre')}</div>
+ <div class="row" id="tools" hidden>${button('feed', 'Hide video')}${button('reset', 'Auto')}</div>
  ${lab ? `<div class="row">${button('pause', 'Pause ink')}${button('clear', 'Clear')}</div>` : ''}</div>
  <p class="small center" id="tip"></p>
  ${lab ? b('home', 'Back to menu') : button('standalone', 'Use unpaired tracker', 'secondary wide') + b('exit', 'Leave room')}`,
@@ -669,7 +754,7 @@ function guest(lab = false) {
   );
   camera = new FlashCamera({
     point(p) {
-      if (!camOn) return;
+      if (!camOn || camera.loading || dialog.open || document.hidden) return;
       lastSeen = Date.now();
       if (lab) {
         moveCursor(p);
@@ -688,13 +773,40 @@ function guest(lab = false) {
     },
   });
   $('#board').prepend(camera.video);
-  $('#board canvas').onpointerdown = (e) => {
-    if (!camOn) return;
-    const p = pointerPos(e);
-    camera.lock(p.x, p.y);
-    cameraGap();
-  };
   if (lab) touchBoard();
+  guestInfo();
+}
+function showFeed() {
+  $('#board')?.classList.remove('hideVideo');
+  put('[data-go="feed"]', 'Hide video');
+}
+function tapToLock(e) {
+  if (!camOn || camera.mode === 'hand' || camera.loading || $('#board').classList.contains('hideVideo'))
+    return;
+  if (view === 'guest' && (!remote.lead || !['ready', 'playing'].includes(remote.phase))) return;
+  const p = pointerPos(e);
+  camera.lock(p.x, p.y);
+  cameraGap();
+}
+async function switchTracker(mode) {
+  const source = camera;
+  if (!source || camBusy || mode === (source.loading || source.mode)) return;
+  camFailure = '';
+  cameraGap();
+  showFeed();
+  const loading = source.setMode(mode);
+  guestInfo();
+  try {
+    if (!(await loading) || camera !== source) return;
+    if (camOn) announceCamera();
+  } catch (error) {
+    if (camera !== source) return;
+    camFailure =
+      error.name === 'WebGLUnavailable'
+        ? 'Hand needs WebGL. Use Marker or Flashlight on this browser.'
+        : 'Hand tracking could not load. Check your connection and try again.';
+    notify('Couldn’t load Hand. Kept ' + trackers[source.mode].label + '.');
+  }
   guestInfo();
 }
 function cameraGap() {
@@ -713,28 +825,25 @@ function cameraStatus() {
     return;
   }
   const ok = !!cursor && Date.now() - lastSeen < 350;
-  visible('#aim', !ok);
-  if (view === 'guest' && !remote.phase) {
-    put('#status', message);
-    return;
-  }
-  if (view === 'guest' && !remote.lead) {
-    put('#status', 'Watching the lead camera’s drawing.');
-    return;
-  }
-  put(
-    '#status',
-    ok
-      ? view === 'lab'
-        ? labInk
-          ? 'Light in view · Drawing'
-          : 'Light in view · Ink paused'
-        : remote.pen
-          ? 'Drawing'
-          : 'Light in view'
-      : 'Centre the light or tap it to focus.',
-  );
-  $('#status')?.classList.toggle('mint', ok);
+  const { mode, tracker, loading } = camera;
+  const watching = view === 'guest' && !remote.lead;
+  const ready = trackers[mode].ready;
+  visible('#aim', !watching && !ok && !loading && mode === 'light' && !tracker.manual);
+  let status = trackers[mode].cue;
+  if (mode === 'marker' && !tracker.selected)
+    status = tracker.invalid ? 'Choose a brighter colour.' : 'Tap the marker in the video.';
+  if (mode === 'light')
+    status = tracker.manual
+      ? 'Light lost. Tap it again or choose Auto.'
+      : 'Show a light or tap it to lock on.';
+  if (ok)
+    status =
+      ready +
+      (view === 'lab' ? (labInk ? ' · Drawing' : ' · Ink paused') : remote.pen ? ' · Drawing' : '');
+  if (loading) status = 'Loading hand tracking…';
+  if (watching) status = remote.phase ? 'Watching the shared sketch.' : message;
+  put('#status', status);
+  $('#status')?.classList.toggle('mint', ok && !loading && !watching);
 }
 function guestInfo() {
   if (!['guest', 'lab'].includes(view)) return;
@@ -761,45 +870,48 @@ function guestInfo() {
     visible('.hud', !!s.phase);
     visible('.bar', !!s.phase);
     visible('#board', !!s.phase || camOn);
+    $('.play').classList.toggle('waiting', !s.phase && !camOn);
+  }
+  const mode = camera.loading || camera.mode;
+  const selectable = lab || (s.phase && s.phase !== 'finished' && (!s.camera || s.lead));
+  visible('.modes', !!selectable);
+  for (const el of document.querySelectorAll('[data-mode]')) {
+    el.setAttribute('aria-pressed', String(mode === el.dataset.mode));
+    el.disabled = camBusy;
   }
   const btn = $('#camBtn');
-  btn.disabled = camBusy;
+  btn.disabled = camBusy || (!!camera.loading && !camOn);
   btn.classList.toggle('primary', !camOn);
   put('#camBtn', camBusy ? 'Opening camera…' : camOn ? 'Stop camera' : 'Enable camera');
-  visible('#tools', camOn);
+  visible('#tools', camOn && !camera.loading);
+  visible('[data-go="reset"]', mode !== 'hand');
+  put('[data-go="reset"]', mode === 'light' ? 'Auto' : 'Pick colour');
   $('#board').classList.toggle('filming', camOn);
   if (!camOn) {
     visible('#aim', false);
-    put(
-      '#status',
-      s.phase === 'finished'
-        ? 'Match complete'
-        : camFailure ||
-            (lab
-              ? 'Try a flashlight or drag on the canvas.'
-              : !s.phase
-                ? message
-                : s.camera
-                  ? 'Watching the shared sketch.'
-                  : 'Enable the camera to follow the flashlight.'),
-    );
+    const status = camera.loading
+      ? 'Loading hand tracking…'
+      : camFailure ||
+        (selectable
+          ? 'Enable the camera to start tracking.'
+          : s.phase === 'finished'
+            ? 'Match complete'
+            : s.camera
+              ? 'Watching the shared sketch.'
+              : message);
+    put('#status', status);
     $('#status')?.classList.remove('mint');
   } else cameraStatus();
   put(
     '#tip',
-    camOn
-      ? lab
-        ? 'Keep this phone still. Pause to move between strokes.'
-        : 'Keep the phone still. Video stays on this device.'
-      : lab
-        ? 'Aim at a second phone’s flashlight. Use Clear after each word when playing without pairing.'
-        : !s.phase
-          ? 'Check the code and Wi-Fi. If pairing fails, use the unpaired tracker and clear after each word.'
-          : s.phase === 'finished'
-            ? 'Wait for a rematch or leave the room.'
-            : s.camera
-              ? 'Watch here and shout your guesses.'
-              : 'Only one camera is needed. The video stays on this phone.',
+    selectable
+      ? ((camOn && camFailure) || trackers[mode].tip) +
+          (lab ? '' : ' Mirror only this screen for the team.')
+      : !s.phase
+        ? 'Check the room code and Wi-Fi, or use the unpaired tracker.'
+        : s.phase === 'finished'
+          ? 'Wait for a rematch or leave the room.'
+          : 'Watch here and shout your guesses.',
   );
 }
 async function toggleCamera() {
@@ -808,9 +920,11 @@ async function toggleCamera() {
     guestInfo();
     return;
   }
-  if (camBusy) return;
+  if (camBusy || camera.loading) return;
   const source = camera;
   camFailure = '';
+  releasePen();
+  cameraGap();
   camBusy = true;
   guestInfo();
   keepAwake();
@@ -818,13 +932,8 @@ async function toggleCamera() {
   if (!ok || source !== camera) return;
   camOn = true;
   camBusy = false;
-  if (view === 'lab')
-    $('#board canvas').onpointerdown = (e) => {
-      const p = pointerPos(e);
-      source.lock(p.x, p.y);
-      cameraGap();
-    };
-  network?.send({ t: 'camera', on: true });
+  $('#board canvas').onpointerdown = tapToLock;
+  announceCamera();
   guestInfo();
 }
 function stopCamera() {
@@ -832,8 +941,7 @@ function stopCamera() {
   camera?.stop();
   camOn = camBusy = false;
   cameraGap();
-  $('#board')?.classList.remove('hideVideo');
-  put('[data-go="feed"]', 'Hide video');
+  showFeed();
   if (view === 'lab') touchBoard();
 }
 function torchOff() {
@@ -879,6 +987,7 @@ async function light() {
 }
 function tick() {
   const now = Date.now();
+  if (view === 'single') return singleTick(now);
   if (match) {
     if (countUntil) {
       if (now >= countUntil) {
@@ -906,6 +1015,8 @@ const actions = {
   setup,
   join,
   create,
+  cards: () => printCards($('#language').value),
+  tracker: (el) => switchTracker(el.dataset.mode),
   room,
   manual,
   help,
@@ -939,7 +1050,8 @@ const actions = {
   again: () => {
     match = new Match({ ...settings, words: FLASH_WORDS[settings.language] });
     clearBoard();
-    hostScreen();
+    if (settings.single) singleScreen();
+    else hostScreen();
   },
   clear: () => {
     releasePen();
@@ -947,9 +1059,12 @@ const actions = {
   },
   reset: () => {
     camera.reset();
+    if (camera.mode === 'marker') showFeed();
     cameraGap();
   },
   feed: (el) => {
+    if (camera.mode === 'marker' && !camera.tracker.selected)
+      return notify('Tap a coloured marker first.');
     const hide = $('#board').classList.toggle('hideVideo');
     el.textContent = hide ? 'Show video' : 'Hide video';
   },

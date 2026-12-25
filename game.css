@@ -823,3 +823,122 @@ body:not([data-view='home']) header {
     transition: none !important;
   }
 }
+#deviceHint {
+  margin-top: 9px;
+  min-height: 2.8em;
+}
+[data-go='cards'] {
+  margin-top: 6px;
+}
+.modes {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  border: 1px solid var(--line);
+  padding: 4px;
+  border-radius: 17px;
+  background: #0a0a1e;
+}
+.modes button {
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.94rem;
+  padding: 8px 4px;
+  border-radius: 12px;
+  min-height: 41px;
+}
+.modes [aria-pressed='true'] {
+  color: var(--mint);
+  background: #243941;
+}
+[data-view='lab'] .eyebrow {
+  margin: 0;
+  text-align: center;
+}
+.play.single #board {
+  width: min(100%, max(170px, 100dvh - 494px));
+}
+.play.single.tv #board {
+  width: min(100%, max(180px, 100dvh - 455px));
+}
+.single .controls button {
+  min-height: 48px;
+}
+#peek {
+  touch-action: none;
+  min-height: 56px;
+}
+#peek.held {
+  background: var(--lilac);
+}
+.blind #board canvas, .blind #cursor {
+  opacity: 0;
+}
+.blind #pad {
+  min-height: clamp(100px, 23dvh, 220px);
+  font-size: 1.5rem;
+}
+.blind .prompt {
+  margin: 24px auto 4px;
+}
+.blind .prompt h2:not(.long) {
+  font-size: clamp(2.2rem, 11vw, 3.5rem);
+}
+@media (max-height: 730px) {
+  .play.single #board {
+    width: min(100%, max(156px, 100dvh - 430px));
+  }
+  .single .controls button, #peek {
+    min-height: 43px;
+  }
+}
+@media (orientation: landscape) and (min-width: 640px) {
+  body:is([data-view='guest'], [data-view='single']) header {
+    min-height: 38px;
+    height: 44px;
+  }
+  .play.single, [data-view='guest'] .play {
+    width: min(100%, 1140px);
+    grid-template-rows: repeat(11, auto);
+    display: grid;
+    grid-template-columns: minmax(0, 1.3fr) minmax(300px, 1fr);
+    gap: clamp(5px, 1.4dvh, 14px) 4vw;
+    align-items: center;
+    align-content: center;
+    margin: auto;
+  }
+  .play.single #board, .play.single.tv #board, [data-view='guest'] #board {
+    width: min(100%, 100dvh - 74px);
+    grid-column: 1;
+    grid-row: 1 / span 11;
+    justify-self: center;
+  }
+  .play.single > :not(#board), [data-view='guest'] .play > :not(#board) {
+    grid-column: 2;
+  }
+}
+@media (orientation: landscape) and (max-height: 530px) and (min-width: 640px) {
+  .play.single, [data-view='guest'] .play {
+    gap: 5px 3vw;
+  }
+  .single .controls, [data-view='guest'] .controls {
+    gap: 5px;
+  }
+  .single .controls button, #peek, [data-view='guest'] .play button {
+    min-height: 37px;
+    padding: 6px;
+  }
+  .play.single #tip, [data-view='guest'] #tip, .single .prompt .eyebrow {
+    display: none;
+  }
+  .play.single .prompt h2 {
+    font-size: 1.35rem;
+  }
+  .single .status, [data-view='guest'] .status {
+    margin: 0;
+    min-height: 1.3em;
+  }
+}
+[data-view='guest'] .play.waiting {
+  display: flex;
+  width: min(430px, 100%);
+}

@@ -1,4 +1,4 @@
-/* Load after tracker.js. Mount .video in a square with object-fit: cover,
+/* Load after tracker.js, marker.js and hand.js. Mount .video in a square with object-fit: cover,
    object-position: center and scaleX(-1). No video leaves this device. */
 (() => {
   const size = 280;
@@ -24,6 +24,11 @@
     constructor({ point, error }) {
       this.point = point;
       this.error = error;
+      this.mode = 'light';
+      this.loading = '';
+      this.pending = null;
+      this.hand = null;
+      this.destroyed = false;
       this.tracker = new globalThis.LightTracker();
       this.session = null;
       const video = this.video = document.createElement('video');
@@ -33,17 +38,78 @@
       video.setAttribute('muted', '');
       video.setAttribute('playsinline', '');
       video.setAttribute('webkit-playsinline', '');
-      const surface = document.createElement('canvas');
+      const surface = this.surface = document.createElement('canvas');
       surface.width = surface.height = size;
       this.ctx = surface.getContext('2d', { alpha: false, willReadFrequently: true });
     }
 
     reset() { this.tracker.reset(); }
 
-    lock(x, y) { this.tracker.lock(1 - x, y); }
+    lock(x, y) {
+      if (!this.loading && this.mode !== 'hand') this.tracker.lock(1 - x, y);
+    }
+
+    async setMode(mode) {
+      if (this.destroyed) throw new Error('The camera has been closed.');
+      if (!['light', 'marker', 'hand'].includes(mode)) throw new Error('Unknown tracking mode.');
+      if (mode === this.loading) return this.pending.promise;
+
+      // Even reselecting the original mode cancels an outstanding model load.
+      this.pending = null;
+      this.loading = '';
+      if (mode === this.mode) return true;
+      if (mode === 'hand' && !this.hand) {
+        this.loading = mode;
+        const request = this.pending = {};
+        request.promise = this.loadHand(request);
+        if (this.session?.stream) this.point(null);
+        return request.promise;
+      }
+
+      if (mode === 'hand') this.hand.reset();
+      this.tracker = mode === 'hand' ? this.hand : mode === 'marker'
+        ? new globalThis.ColorMarker() : new globalThis.LightTracker();
+      this.mode = mode;
+      if (this.session?.stream) this.point(null);
+      return true;
+    }
+
+    // Keep the old detector intact until the new one succeeds. A stale
+    // completion owns its unused model, but cannot change the active mode.
+    async loadHand(request) {
+      try {
+        const model = await globalThis.HandTracker.create();
+        if (this.pending !== request) {
+          model.close();
+          return false;
+        }
+        this.tracker = this.hand = model;
+        this.mode = 'hand';
+        return true;
+      } catch (reason) {
+        if (this.pending !== request) return false;
+        throw reason;
+      } finally {
+        if (this.pending === request) {
+          this.loading = '';
+          this.pending = null;
+        }
+      }
+    }
+
+    destroy() {
+      if (this.destroyed) return;
+      this.destroyed = true;
+      this.pending = null;
+      this.loading = '';
+      this.stop();
+      this.hand?.close();
+      this.hand = null;
+    }
 
     stop() {
       const session = this.session;
+      this.reset();
       if (!session) return;
       this.session = null;
       clearInterval(session.watchdog);
@@ -62,10 +128,10 @@
       video.pause();
       video.srcObject = null;
       this.ctx?.clearRect(0, 0, size, size);
-      this.reset();
     }
 
-    async start() {
+    async start(facing = 'environment') {
+      if (this.destroyed) return false;
       this.stop();
       const video = this.video;
       const session = this.session = {
@@ -87,7 +153,7 @@
         const stream = await navigator.mediaDevices.getUserMedia({
           audio: false,
           video: {
-            facingMode: { ideal: 'environment' },
+            facingMode: { ideal: facing === 'user' ? 'user' : 'environment' },
             width: { ideal: 1280 }, height: { ideal: 720 },
             frameRate: { ideal: 30 }
           }
@@ -123,7 +189,7 @@
         if (!active()) return;
         if (!poll) session.id = null;
         const w = video.videoWidth, h = video.videoHeight;
-        if (video.readyState >= 2 && w && h &&
+        if (!this.loading && video.readyState >= 2 && w && h &&
             ((session.useVideoFrames && !poll) || session.lastVideoTime !== video.currentTime) &&
             (session.next === null || now >= session.next - 0.01)) {
           // Keep the 30 Hz cadence through small timing variations. Skip old
@@ -140,8 +206,12 @@
             let result;
             try {
               this.ctx.drawImage(video, (w - side) / 2, (h - side) / 2, side, side, 0, 0, size, size);
-              const rgba = this.ctx.getImageData(0, 0, size, size).data;
-              result = this.tracker.detect(rgba, size, size, now);
+              if (this.mode === 'hand') {
+                result = this.tracker.detect(this.surface, now);
+              } else {
+                const rgba = this.ctx.getImageData(0, 0, size, size).data;
+                result = this.tracker.detect(rgba, size, size, now);
+              }
             } catch {
               return fail('Couldn’t read the camera image. Reopen the camera and try again.');
             }

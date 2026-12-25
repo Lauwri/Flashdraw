@@ -2,31 +2,40 @@
 
 [Play on GitHub Pages](https://lauwri.github.io/Flashdraw/)
 
-Draw with a phone flashlight while teammates guess the glowing picture on their phones. Four or more players can share two phones. The interface is English, with 250 prompts in each of the English and Finnish word decks.
+Draw in the air as teammates race to guess. Make 2–8 teams of 2–12 people. Choose 30, 45, 60, 90 or 120 seconds per turn. The English and Finnish decks each have 250 words.
 
-## Play a match
+## Pick a setup
 
-1. On the drawing phone, choose **New game**. Set up 2–8 teams of 2–12 people, choose a deck and create a room.
-2. On the second phone, scan the QR code using the system camera. Alternatively, open the game, choose **Join game** and type the six-character room code. Select **Enable camera**. Additional teammates can watch the shared canvas using the same code.
-3. Keep the camera still. Stand about two metres away with the flashlight pointing toward the camera below eye level. Avoid mirrors and direct sunlight. Keep your screen private. At practice, turn on the flashlight with the button or your phone’s quick settings.
-4. Centre the light in the guide. If the wrong light is selected, tap the light in the camera preview. Hold **Hold to draw** on the drawing phone and trace a circle. Release to reposition. Use **Clear** to start over. If the light is lost, re-centre and press again.
-5. Start the turn. Draw silently without letters or numbers. The drawer confirms each correct guess for a point. Both **Got it!** and **Skip** deal a new word without restarting the clock. Each turn allows two skips.
-6. At zero, switch off any manually enabled flashlight. Keep the tabs open and pass the two phones to the next team. Rotate players by number. Every team gets as many turns as the largest team has players. Tied leaders get equal 20-second extra turns.
+- **One phone**. Choose **New game**, leave **One phone** selected and enable the rear camera. At the start of each word, only the drawer holds **Hold to see word**. Release it and give the phone back to the guessers. A new drawing locks the word until the team scores or skips. Never mirror this mode because it shows the word while held.
+- **One phone + TV**. Before mirroring, choose **Print shuffled word cards** for 36 cards in the selected language. Cut them apart and put them face down. Alternatively, have an opponent whisper each prompt. Mirror the phone to the TV with the device's screen mirroring controls. Rotate to landscape, keep the rear camera pointed at the drawer and the screen facing the guessers. The drawer stands with their back to the TV. No word appears on the phone or TV, including at the end of the turn. A guesser operates the scoring buttons. Take a new card after each point or skip.
+- **Paired phones**. Choose **New game** → **Paired phones** → **Create room** on the drawer’s phone. Scan the QR code with a teammate’s phone, or choose **Join game** and type the six-character room code. Select a tracker and enable the camera on that phone. Mirror only the guessing phone. The drawer’s phone shows the private prompt and controls. The live sketch and cursor disappear from it during timed play. Hold **Hold to draw** to put ink down and release to move. Extra teammates can join as viewers.
+
+## Draw and score
+
+Practice a loop first. Keep the camera still. The drawer must not watch their own sketch during the turn. No talking, letters or numbers from the drawer. Guessers call out answers. Tap **Got it!** for a point or **Skip** to pass. Two skips per turn. Neither action resets the clock. **Clear** retries the same word. Switch off any manually enabled flashlight at the end of the turn.
+
+Rotate drawers by number. Each team gets as many turns as the largest team has players. Tied leaders play equal 20-second extra turns.
+
+## Camera options
+
+- **Hand**. Keep the whole hand in view and raise one index finger. Curl it to lift the pen. One phone is enough. On first use the browser downloads MediaPipe Tasks Vision from jsDelivr and Google's hand landmark model. Hand tracking needs WebGL for image input, even with CPU inference.
+- **Marker**. Use a vivid sticker or pen cap in a colour that stands out. Tap it in the camera image. Cover it to lift the pen. This works on one phone without a model download.
+- **Flashlight**. Use two phones. Keep the beam aimed at the camera below eye level. Use the drawer’s flashlight button or quick settings. The tracker looks for a compact bright core across the frame and uses motion and local contrast to distinguish it from reflections. Tap the actual light in the video to lock on, or select **Auto** to search again. If glare washes out the image, try Hand or Marker.
+
+Use **Try the trackers** to practice without starting a game. **Hide video** leaves the glowing ink on a dark background while tracking continues.
 
 ## If pairing fails
 
-Use the same Wi-Fi and keep both browsers in the foreground. Camera access needs HTTPS or localhost. Direct pairing can fail on restricted networks. If you cannot pair, choose **Play without pairing** on the drawing phone. On the camera phone, open **Try the light tracker** and enable its camera. That phone now controls Pause ink and Clear manually. It can run independently without a room.
-
-To test alone, open a second tab in the same browser and join your room. Drag on the drawer’s canvas with a finger or mouse to send strokes without a camera.
+Use the same Wi-Fi and keep both browsers in the foreground. Camera access needs HTTPS or localhost. If direct pairing fails, choose **Play without pairing** on the drawer’s phone. On the other phone, open **Try the trackers** and enable its camera. The guesser then controls **Pause ink** and **Clear** manually. One-phone modes need no room connection.
 
 ## How it works
 
-The site is static HTML, CSS and JavaScript. No build, app installation or accounts required. The drawing phone owns the secret word, turn deadline and scores in memory. Refreshing or closing that page ends the room. Camera frames stay on the filming device. Flashdraw requests no audio, records no video and sends no camera stream. The optional automatic torch uses camera permission on the drawing phone.
+The site is static HTML, CSS and JavaScript. No installation or account required. The phone that sets up the game owns the deadline, deck and scores in memory. Refreshing or closing that page ends the game. Detection runs locally. Flashdraw requests no audio, records no video and sends no camera stream to peers. Device-level screen mirroring shares everything visible on that device, including camera previews.
 
-The first active camera sends coordinates to the host. The host applies the pen state and distributes strokes and public turn state. Other phones can view the sketch. Room codes are for trusted groups. Anyone with the code can join. PeerJS uses a public signaling service for WebRTC connections, so connection metadata is visible to that service. Local tabs can connect via BroadcastChannel. No game database or private keys are required.
+In paired play the first active camera sends coordinates to the host. The host applies the pen state and distributes strokes and public turn state. Other phones can view the sketch. Anyone with the room code can join, so share it only with your group. PeerJS uses a public signaling service for WebRTC connections. Local tabs can connect via BroadcastChannel.
 
 ## Development
 
-Serve the repository root with a static server such as `python3 -m http.server 8000` and open `http://localhost:8000`. Use HTTPS for testing on phones. Run `node --test tests/*.mjs` with a current Node.js release. The tests cover the match engine, synthetic light detection, local transport and simulated peer reconnection. Physical camera performance will vary with exposure, lighting and how steadily the camera is held.
+Serve the repository root with a static server such as `python3 -m http.server 8000` and open `http://localhost:8000`. Use HTTPS for testing on phones. Run `node --test tests/*.mjs` with a current Node.js release. The tests cover the match engine, prompt privacy, synthetic camera inputs, tracking, camera lifecycle and simulated peer reconnection. Physical tracking varies with exposure, distance and device performance.
 
-The root of the Pages publishing branch contains the ready-to-serve files. Third-party files in vendor include PeerJS 1.5.5 and qrcode-generator 1.4.4 (MIT), DM Sans and Poppins (SIL Open Font License). Their license texts are included alongside them.
+The Pages publishing branch contains ready-to-serve files. Third-party files in vendor include PeerJS 1.5.5 and qrcode-generator 1.4.4 (MIT), DM Sans and Poppins (SIL Open Font License). Their license texts are included alongside them.
