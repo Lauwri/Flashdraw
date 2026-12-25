@@ -102,7 +102,7 @@ test('TV never renders a secret and can score using a tapped marker without WebG
   assert.deepEqual(env.camera.tap, [0.7, 0.4]);
   env.camera.tracker.invalid = true;
   env.camera.point(null);
-  assert.match(nodes['#status'].textContent, /brighter/);
+  assert.match(nodes['#status'].textContent, /background/);
   assert.equal(nodes['#start'].disabled, true);
   const draw = () => env.camera.point({ x: 0.7, y: 0.4 });
   select();

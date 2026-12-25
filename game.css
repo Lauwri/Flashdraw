@@ -621,6 +621,9 @@ dialog li::marker {
 #board.filming video {
   opacity: 0.55;
 }
+#board.filming.picking video {
+  opacity: 1;
+}
 #board.hideVideo video {
   opacity: 0.003;
 }

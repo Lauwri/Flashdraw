@@ -19,7 +19,7 @@ Rotate drawers by number. Each team gets as many turns as the largest team has p
 ## Camera options
 
 - **Hand**. Keep the whole hand in view and raise one index finger. Curl it to lift the pen. One phone is enough. On first use the browser downloads MediaPipe Tasks Vision from jsDelivr and Google's hand landmark model. Hand tracking needs WebGL for image input, even with CPU inference.
-- **Marker**. Use a vivid sticker or pen cap in a colour that stands out. Tap it in the camera image. Cover it to lift the pen. This works on one phone without a model download.
+- **Marker**. Tap a small object that stands out from its surroundings, such as a dark pen cap against a light wall or a white sticker against dark clothing. The tracker checks the area around the tap for a distinct shape. Cover the object to lift the pen. If selection fails, change the background or move closer. This works on one phone without a model download.
 - **Flashlight**. Use two phones. Keep the beam aimed at the camera below eye level. Use the drawer’s flashlight button or quick settings. The tracker looks for a compact bright core across the frame and uses motion and local contrast to distinguish it from reflections. Tap the actual light in the video to lock on, or select **Auto** to search again. If glare washes out the image, try Hand or Marker.
 
 Use **Try the trackers** to practice without starting a game. **Hide video** leaves the glowing ink on a dark background while tracking continues.

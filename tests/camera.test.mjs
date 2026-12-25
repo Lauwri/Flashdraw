@@ -214,3 +214,18 @@ test('reselection cancels hand loading and stale requests never override another
   assert.equal(await camera.start(), false);
   await assert.rejects(camera.setMode('light'), /closed/);
 });
+
+test('marker selection samples the visible frame immediately, before the next video callback', async () => {
+  const { camera, frame } = cameraFixture();
+  await camera.setMode('marker');
+  await camera.start();
+  let time;
+  camera.tracker.detect = (pixels, w, h, now) => {
+    if (camera.tracker.selected) time = now;
+    return null;
+  };
+  frame(0);
+  camera.lock(0.35, 0.6);
+  assert.equal(time, 0);
+  camera.destroy();
+});

@@ -114,8 +114,8 @@
 
   function markerPrompt() {
     if (!camOn || mode !== 'marker' || camera.tracker.selected) return '';
-    return camera.tracker.invalid ? 'Tap a brighter, more colourful spot on the sticker.'
-      : 'Tap a vivid sticker or pen cap in the video.';
+    return camera.tracker.invalid ? 'No clear outline. Try a plainer background and tap again.'
+      : 'Tap a small object that stands out from its background.';
   }
 
   function status(peeking, waiting) {
@@ -123,10 +123,10 @@
     if (failure) return failure;
     if (camBusy) return mode === 'hand' ? 'Loading hand tracking…' : 'Opening camera…';
     if (!camOn) return mode === 'hand' ? 'Enable the rear camera to draw with your finger.'
-      : 'Enable the rear camera, then tap a vivid sticker in the video.';
+      : 'Enable the camera, then tap a small object in the video.';
     if (markerHint) return markerHint;
     if (waiting || (countUntil && !tv)) return 'Pass the screen privately to the drawer.';
-    return mode === 'marker' ? 'Cover the sticker to lift. Tap it to reselect.'
+    return mode === 'marker' ? 'Cover the object to lift. Tap it to reselect.'
       : 'Point to draw. Curl your index finger to lift.';
   }
 
@@ -155,6 +155,7 @@
     $('#correct').disabled = !seen || peeking;
     $('#board').style.visibility = peeking ? 'hidden' : '';
     $('#board').classList.toggle('filming', camOn);
+    $('#board').classList.toggle('picking', !!markerHint);
     $('#camera').classList.toggle('primary', !camOn && !camBusy);
     put('#camera', camBusy ? 'Cancel loading' : camOn ? 'Stop camera' : failure
       ? 'Try camera again' : 'Enable rear camera');
@@ -240,7 +241,7 @@
     } catch (error) {
       if (!current()) return;
       if (error?.name === 'WebGLUnavailable') return stop('Hand needs WebGL. Use marker on this browser.');
-      stop(mode === 'hand' ? 'Hand tracking unavailable. Try a colourful marker.'
+      stop(mode === 'hand' ? 'Hand tracking unavailable. Try a marker.'
         : 'Couldn’t open marker tracking. Check camera access and retry.');
     }
   }

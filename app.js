@@ -361,8 +361,8 @@ const trackers = {
   marker: {
     label: 'Marker',
     ready: 'Marker in view',
-    cue: 'Show the coloured marker.',
-    tip: 'Use a vivid sticker or pen cap. Tap its colour in the video to select it.',
+    cue: 'Show the marker to the camera.',
+    tip: 'Try a dark pen cap against a light wall or a white object against a dark background.',
   },
 };
 const leadMode = () => cameras.get(lead) || 'light';
@@ -828,10 +828,11 @@ function cameraStatus() {
   const { mode, tracker, loading } = camera;
   const watching = view === 'guest' && !remote.lead;
   const ready = trackers[mode].ready;
+  $('#board').classList.toggle('picking', mode === 'marker' && !tracker.selected);
   visible('#aim', !watching && !ok && !loading && mode === 'light' && !tracker.manual);
   let status = trackers[mode].cue;
   if (mode === 'marker' && !tracker.selected)
-    status = tracker.invalid ? 'Choose a brighter colour.' : 'Tap the marker in the video.';
+    status = tracker.invalid ? 'No clear outline. Try a plainer background and tap again.' : 'Tap a small object in the video.';
   if (mode === 'light')
     status = tracker.manual
       ? 'Light lost. Tap it again or choose Auto.'
@@ -885,7 +886,7 @@ function guestInfo() {
   put('#camBtn', camBusy ? 'Opening camera…' : camOn ? 'Stop camera' : 'Enable camera');
   visible('#tools', camOn && !camera.loading);
   visible('[data-go="reset"]', mode !== 'hand');
-  put('[data-go="reset"]', mode === 'light' ? 'Auto' : 'Pick colour');
+  put('[data-go="reset"]', mode === 'light' ? 'Auto' : 'Pick marker');
   $('#board').classList.toggle('filming', camOn);
   if (!camOn) {
     visible('#aim', false);
@@ -1064,7 +1065,7 @@ const actions = {
   },
   feed: (el) => {
     if (camera.mode === 'marker' && !camera.tracker.selected)
-      return notify('Tap a coloured marker first.');
+      return notify('Tap a small object first.');
     const hide = $('#board').classList.toggle('hideVideo');
     el.textContent = hide ? 'Show video' : 'Hide video';
   },

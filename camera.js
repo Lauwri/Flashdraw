@@ -47,7 +47,14 @@
     reset() { this.tracker.reset(); }
 
     lock(x, y) {
-      if (!this.loading && this.mode !== 'hand') this.tracker.lock(x, y);
+      if (this.loading || this.mode === 'hand') return;
+      this.tracker.lock(x, y);
+      // Select from the last displayed crop, before a moving object has
+      // time to leave the tapped location. Never reuse a stalled frame.
+      const session = this.session;
+      if (this.mode === 'marker' && session?.markerFrame && performance.now() - session.markerTime < 150) {
+        this.tracker.detect(session.markerFrame, size, size, session.markerTime);
+      }
     }
 
     async setMode(mode) {
@@ -59,6 +66,7 @@
       this.pending = null;
       this.loading = '';
       if (mode === this.mode) return true;
+      if (this.session) this.session.markerFrame = null;
       if (mode === 'hand' && !this.hand) {
         this.loading = mode;
         const request = this.pending = {};
@@ -200,6 +208,7 @@
           session.lastVideoTime = video.currentTime;
           session.sampledAt = now;
           if (session.w && (w !== session.w || h !== session.h)) {
+            session.markerFrame = null;
             this.reset();
             this.point(null);
           } else {
@@ -211,6 +220,10 @@
                 result = this.tracker.detect(this.surface, now);
               } else {
                 const rgba = this.ctx.getImageData(0, 0, size, size).data;
+                if (this.mode === 'marker') {
+                  session.markerFrame = rgba;
+                  session.markerTime = now;
+                }
                 result = this.tracker.detect(rgba, size, size, now);
               }
             } catch {
