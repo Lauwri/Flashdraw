@@ -615,7 +615,6 @@ dialog li::marker {
 #board video {
   object-fit: cover;
   object-position: center;
-  transform: scaleX(-1);
   pointer-events: none;
   opacity: 0;
 }

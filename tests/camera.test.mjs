@@ -47,7 +47,7 @@ test('a late video callback uses fresh frames once and cleanup stops polling', a
   now = 100;
   poll();
   callback(101);
-  assert.deepEqual(hits, [[0.7, 0.2], [0.7, 0.2]]);
+  assert.deepEqual(hits, [[0.3, 0.2], [0.3, 0.2]]);
   camera.stop();
   assert.equal(stopped, true);
   assert.equal(poll, undefined);
@@ -78,7 +78,11 @@ function cameraFixture() {
       return { getVideoTracks: () => [track], getTracks: () => [track] };
     } } },
     setInterval() {}, clearInterval() {},
-    LightTracker: class { reset() {} detect() { return { x: 0.1, y: 0.4 }; } },
+    LightTracker: class {
+      reset() {}
+      lock(x, y) { this.tap = [x, y]; }
+      detect() { return { x: 0.1, y: 0.4 }; }
+    },
     ColorMarker: class {
       reset() { this.selected = false; }
       lock(x, y) { this.tap = [x, y]; this.selected = true; }
@@ -103,14 +107,14 @@ function model() {
   };
 }
 
-test('mode changes break ink, mirror marker taps once, and use the square canvas directly for hands', async () => {
+test('mode changes break ink and keep taps, markers and fingertips in camera coordinates', async () => {
   const { camera, events, frame } = cameraFixture();
   assert.equal(camera.mode, 'light');
   await camera.start('user');
   frame(0);
   await camera.setMode('marker');
   camera.lock(0.75, 0.2);
-  assert.deepEqual(camera.tracker.tap, [0.25, 0.2]);
+  assert.deepEqual(camera.tracker.tap, [0.75, 0.2]);
   frame(50);
   assert.equal(events.loads.length, 0);
   const hand = model();
@@ -119,7 +123,7 @@ test('mode changes break ink, mirror marker taps once, and use the square canvas
   assert.equal(events.loads.length, 1);
   assert.equal(camera.loading, 'hand');
   frame(100);
-  assert.deepEqual(events.points, [[0.9, 0.4], null, [0.75, 0.2], null]);
+  assert.deepEqual(events.points, [[0.1, 0.4], null, [0.75, 0.2], null]);
   events.loads[0].resolve(hand);
   assert.deepEqual(await Promise.all([switching, duplicate]), [true, true]);
   assert.equal(camera.loading, '');
@@ -129,7 +133,7 @@ test('mode changes break ink, mirror marker taps once, and use the square canvas
   assert.equal(events.reads, 2);
   assert.equal(camera.surface.width, camera.surface.height);
   assert.deepEqual(hand.frames, [[camera.surface, 150]]);
-  assert.deepEqual(events.points.at(-1), [0.75, 0.8]);
+  assert.deepEqual(events.points.at(-1), [0.25, 0.8]);
 
   camera.stop();
   assert.equal(hand.closes, 0);
@@ -137,6 +141,7 @@ test('mode changes break ink, mirror marker taps once, and use the square canvas
   await camera.start();
   assert.deepEqual(events.facing, ['user', 'environment']);
   frame(200);
+  assert.deepEqual(events.points.at(-1), [0.25, 0.8]);
   assert.equal(hand.frames.length, 2);
   await camera.setMode('light');
   await camera.setMode('hand');
@@ -148,11 +153,26 @@ test('mode changes break ink, mirror marker taps once, and use the square canvas
   assert.equal(hand.closes, 1);
 });
 
+test('a rear camera follows motion from left to right and taps select the same side', async () => {
+  const { camera, events, frame } = cameraFixture();
+  await camera.start();
+  camera.lock(0.12, 0.44);
+  assert.deepEqual(camera.tracker.tap, [0.12, 0.44]);
+  const xs = [0.12, 0.35, 0.58, 0.81];
+  for (const [i, x] of xs.entries()) {
+    camera.tracker.detect = () => ({ x, y: 0.44 });
+    frame(i * 40);
+  }
+  assert.deepEqual(events.points, xs.map(x => [x, 0.44]));
+  camera.destroy();
+});
+
 test('failed hand loading resumes the calibrated marker on the same stream', async () => {
   const { camera, events, frame } = cameraFixture();
   await camera.start();
   await camera.setMode('marker');
   camera.lock(0.25, 0.5);
+  assert.deepEqual(camera.tracker.tap, [0.25, 0.5]);
   const marker = camera.tracker;
   const pending = camera.setMode('hand');
   events.loads[0].reject(new Error('Offline'));

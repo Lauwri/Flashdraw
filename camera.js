@@ -1,5 +1,6 @@
 /* Load after tracker.js, marker.js and hand.js. Mount .video in a square with object-fit: cover,
-   object-position: center and scaleX(-1). No video leaves this device. */
+   object-position: center. Video, detector results and taps share one
+   unflipped coordinate system. No video leaves this device. */
 (() => {
   const size = 280;
   const interval = 1000 / 30;
@@ -46,7 +47,7 @@
     reset() { this.tracker.reset(); }
 
     lock(x, y) {
-      if (!this.loading && this.mode !== 'hand') this.tracker.lock(1 - x, y);
+      if (!this.loading && this.mode !== 'hand') this.tracker.lock(x, y);
     }
 
     async setMode(mode) {
@@ -215,7 +216,7 @@
             } catch {
               return fail('Couldn’t read the camera image. Reopen the camera and try again.');
             }
-            this.point(result ? { x: 1 - result.x, y: result.y } : null);
+            this.point(result);
           }
           session.w = w;
           session.h = h;

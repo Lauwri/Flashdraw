@@ -50,6 +50,7 @@
     reset() {
       // The VIDEO task requires increasing timestamps even after clearing ink.
       this.previous = null;
+      this.filtered = null;
     }
 
     detect(squareCanvas, nowMs) {
@@ -61,13 +62,24 @@
       const elapsed = this.time - previousTime;
       // Break a stroke after stalls or a jump to another hand. The next valid
       // frame can immediately start a fresh stroke without joining the gap.
-      if (point && this.previous && (elapsed > 220 ||
-          distance(point, this.previous) > Math.min(0.35, 0.09 + 0.0028 * elapsed))) {
+      const maxStep = Math.min(0.35, 0.09 + 0.0028 * elapsed);
+      if (!point || (this.previous && (elapsed > 220 || distance(point, this.previous) > maxStep))) {
         this.reset();
         return null;
       }
       this.previous = point;
-      return point;
+      // Dampen tiny movements without buffering frames. A stroke moving
+      // at least 1.8% of the canvas goes straight to the new fingertip.
+      const last = this.filtered;
+      const step = last ? distance(last, point) / 0.018 : 1;
+      if (step < 1) {
+        const gain = 0.24 + 0.76 * step * step;
+        this.filtered = {
+          x: last.x + (point.x - last.x) * gain,
+          y: last.y + (point.y - last.y) * gain
+        };
+      } else this.filtered = point;
+      return this.filtered;
     }
 
     close() {

@@ -57,3 +57,31 @@ test('breaks long jumps and pauses, reacquires immediately and closes once', () 
   assert.equal(task.closes, 1);
   assert.deepEqual(task.times, [100, 132, 165, 500, 532, 533]);
 });
+
+test('dampens small jitter and follows fast strokes on the current frame', () => {
+  const { tracker } = fixture();
+  tracker.detect(finger(0.4, 0.5), 0);
+  for (let i = 1; i <= 12; i++) {
+    const jitter = i % 2 ? 0.003 : -0.003;
+    const p = tracker.detect(finger(0.4 + jitter, 0.5 - jitter), i * 33);
+    assert.ok(Math.hypot(p.x - 0.4, p.y - 0.5) < 0.002);
+  }
+  for (let i = 1; i <= 7; i++) {
+    const x = 0.4 + i * 0.04, y = 0.5 - i * 0.025;
+    assert.deepEqual(tracker.detect(finger(x, y), 396 + i * 33), { x, y });
+  }
+});
+
+test('small offsets after a lift, jump, stall or reset are never smoothed across the gap', () => {
+  const { tracker } = fixture();
+  const a = finger(0.4, 0.5), b = finger(0.404, 0.5);
+  tracker.detect(a, 0);
+  assert.equal(tracker.detect(null, 33), null);
+  assert.deepEqual(tracker.detect(b, 66), { x: 0.404, y: 0.5 });
+  assert.equal(tracker.detect(finger(0.9, 0.5), 99), null);
+  assert.deepEqual(tracker.detect(a, 132), { x: 0.4, y: 0.5 });
+  assert.equal(tracker.detect(a, 500), null);
+  assert.deepEqual(tracker.detect(b, 533), { x: 0.404, y: 0.5 });
+  tracker.reset();
+  assert.deepEqual(tracker.detect(a, 566), { x: 0.4, y: 0.5 });
+});
