@@ -14,6 +14,7 @@
     lock(x, y) {
       this.aim = { x: clamp(x, 0, 1), y: clamp(y, 0, 1) };
       this.previous = null;
+      this.reacquiring = false;
       this.background = [];
       this.gap = true;
     }
@@ -101,6 +102,7 @@
       if (prev && (dt < 0 || dt > 450)) {
         // Re-arm the centre without forgetting lamps beside the guide.
         this.previous = null;
+        this.reacquiring = true;
         this.gap = true;
         return null;
       }
@@ -116,7 +118,7 @@
         x: prev.x + prev.dx * Math.min(dt, 55),
         y: prev.y + prev.dy * Math.min(dt, 55)
       } : this.aim;
-      const radius = prev ? clamp(0.045 + dt * 0.0035, 0.09, 0.24) : 0.21;
+      const radius = prev ? clamp(0.045 + dt * 0.0035, 0.09, 0.24) : (this.reacquiring ? 0.31 : 0.21);
       const points = this.regions(pixels, width, height);
       let best = null, bestScore = -Infinity;
       for (const point of points) {

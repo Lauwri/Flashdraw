@@ -46,6 +46,7 @@
       const session = this.session;
       if (!session) return;
       this.session = null;
+      clearInterval(session.watchdog);
       const video = this.video;
       if (session.id != null) {
         if (session.useVideoFrames) video.cancelVideoFrameCallback?.(session.id);
@@ -112,21 +113,25 @@
 
       const requestFrame = () => {
         session.id = session.useVideoFrames
-          ? video.requestVideoFrameCallback(frame)
+          ? video.requestVideoFrameCallback(now => frame(now))
           : requestAnimationFrame(frame);
       };
-      const frame = now => {
+      // Some browsers throttle video callbacks when the preview is dimmed.
+      // Poll a progressing video clock during gaps, without duplicating frames
+      // or creating a second callback chain.
+      const frame = (now, poll = false) => {
         if (!active()) return;
-        session.id = null;
+        if (!poll) session.id = null;
         const w = video.videoWidth, h = video.videoHeight;
         if (video.readyState >= 2 && w && h &&
-            (session.useVideoFrames || session.lastVideoTime !== video.currentTime) &&
+            ((session.useVideoFrames && !poll) || session.lastVideoTime !== video.currentTime) &&
             (session.next === null || now >= session.next - 0.01)) {
           // Keep the 30 Hz cadence through small timing variations. Skip old
           // slots after a pause instead of processing a burst of stale frames.
           session.next = (session.next === null || now - session.next >= interval
             ? now : session.next) + interval;
           session.lastVideoTime = video.currentTime;
+          session.sampledAt = now;
           if (session.w && (w !== session.w || h !== session.h)) {
             this.reset();
             this.point(null);
@@ -145,8 +150,13 @@
           session.w = w;
           session.h = h;
         }
-        if (active()) requestFrame();
+        if (active() && !poll) requestFrame();
       };
+      session.sampledAt = performance.now();
+      session.watchdog = setInterval(() => {
+        const now = performance.now();
+        if (!document.hidden && now - session.sampledAt > 66) frame(now, true);
+      }, 40);
       requestFrame();
       return true;
     }

@@ -104,7 +104,10 @@
         else if (!this.host) this.post('join', route.tab);
       }
       for (const [conn, started] of this.pending) {
-        if (now - started > dialTimeout) this.cancel(conn);
+        if (now - started > dialTimeout) {
+          this.cancel(conn);
+          if (!this.host) this.retry('Phones could not connect. Retrying…');
+        }
       }
       if (!this.host) {
         if (this.links.size) return;

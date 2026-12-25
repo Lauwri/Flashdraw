@@ -93,3 +93,11 @@ test('a nearby room lamp cannot replace the torch during prolonged loss', () => 
   for (const t of [33, 99, 550, 690, 790]) assert.equal(lamp().read(tr, t), null);
   near(lamp().lamp(121, 160).read(tr, 825), 121, 160);
 });
+
+test('after a long stall, re-lock on a moving light close to the guide', () => {
+  const tr = new LightTracker();
+  near(frame().lamp(120, 160).read(tr, 0), 120, 160);
+  near(frame().lamp(150, 160).read(tr, 33), 150, 160);
+  assert.equal(frame().lamp(178, 160).read(tr, 700), null);
+  near(frame().lamp(179, 160).read(tr, 733), 179, 160);
+});
