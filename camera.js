@@ -1,0 +1,156 @@
+/* Load after tracker.js. Mount .video in a square with object-fit: cover,
+   object-position: center and scaleX(-1). No video leaves this device. */
+(() => {
+  const size = 280;
+  const interval = 1000 / 30;
+
+  function cameraError(reason) {
+    switch (reason?.name) {
+      case 'NotAllowedError':
+      case 'SecurityError':
+        return 'Allow camera access in your browser settings, then try again.';
+      case 'NotFoundError':
+      case 'OverconstrainedError':
+        return 'No camera was found. Try a phone with a rear camera.';
+      case 'NotReadableError':
+      case 'AbortError':
+        return 'The camera is busy. Close other camera apps and try again.';
+      default:
+        return 'Couldn’t open the camera. Try again in Safari or Chrome.';
+    }
+  }
+
+  class FlashCamera {
+    constructor({ point, error }) {
+      this.point = point;
+      this.error = error;
+      this.tracker = new globalThis.LightTracker();
+      this.session = null;
+      const video = this.video = document.createElement('video');
+      video.autoplay = true;
+      video.muted = video.defaultMuted = true;
+      video.playsInline = true;
+      video.setAttribute('muted', '');
+      video.setAttribute('playsinline', '');
+      video.setAttribute('webkit-playsinline', '');
+      const surface = document.createElement('canvas');
+      surface.width = surface.height = size;
+      this.ctx = surface.getContext('2d', { alpha: false, willReadFrequently: true });
+    }
+
+    reset() { this.tracker.reset(); }
+
+    lock(x, y) { this.tracker.lock(1 - x, y); }
+
+    stop() {
+      const session = this.session;
+      if (!session) return;
+      this.session = null;
+      const video = this.video;
+      if (session.id != null) {
+        if (session.useVideoFrames) video.cancelVideoFrameCallback?.(session.id);
+        else cancelAnimationFrame(session.id);
+      }
+      video.removeEventListener('error', session.failed);
+      if (session.stream) {
+        for (const track of session.stream.getTracks()) {
+          track.removeEventListener('ended', session.failed);
+          track.stop();
+        }
+      }
+      video.pause();
+      video.srcObject = null;
+      this.ctx?.clearRect(0, 0, size, size);
+      this.reset();
+    }
+
+    async start() {
+      this.stop();
+      const video = this.video;
+      const session = this.session = {
+        useVideoFrames: typeof video.requestVideoFrameCallback === 'function',
+        id: null, next: null, lastVideoTime: -1
+      };
+      const active = () => this.session === session;
+      const fail = message => {
+        if (!active()) return false;
+        this.stop();
+        this.error(message);
+        return false;
+      };
+      session.failed = () => fail('The camera stopped. Reopen it to keep playing.');
+      if (!navigator.mediaDevices?.getUserMedia || !this.ctx) {
+        return fail('Open the HTTPS game link directly in Safari or Chrome to use the camera.');
+      }
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          audio: false,
+          video: {
+            facingMode: { ideal: 'environment' },
+            width: { ideal: 1280 }, height: { ideal: 720 },
+            frameRate: { ideal: 30 }
+          }
+        });
+        // A permission prompt can outlive the camera screen.
+        if (!active()) {
+          stream.getTracks().forEach(track => track.stop());
+          return false;
+        }
+        session.stream = stream;
+        const [track] = stream.getVideoTracks();
+        if (!track || track.readyState === 'ended') {
+          return fail('The camera is unavailable. Try opening it again.');
+        }
+        track.addEventListener('ended', session.failed);
+        video.addEventListener('error', session.failed);
+        video.srcObject = stream;
+        await video.play();
+        if (!active()) return false;
+      } catch (reason) {
+        return fail(cameraError(reason));
+      }
+
+      const requestFrame = () => {
+        session.id = session.useVideoFrames
+          ? video.requestVideoFrameCallback(frame)
+          : requestAnimationFrame(frame);
+      };
+      const frame = now => {
+        if (!active()) return;
+        session.id = null;
+        const w = video.videoWidth, h = video.videoHeight;
+        if (video.readyState >= 2 && w && h &&
+            (session.useVideoFrames || session.lastVideoTime !== video.currentTime) &&
+            (session.next === null || now >= session.next - 0.01)) {
+          // Keep the 30 Hz cadence through small timing variations. Skip old
+          // slots after a pause instead of processing a burst of stale frames.
+          session.next = (session.next === null || now - session.next >= interval
+            ? now : session.next) + interval;
+          session.lastVideoTime = video.currentTime;
+          if (session.w && (w !== session.w || h !== session.h)) {
+            this.reset();
+            this.point(null);
+          } else {
+            const side = Math.min(w, h);
+            let result;
+            try {
+              this.ctx.drawImage(video, (w - side) / 2, (h - side) / 2, side, side, 0, 0, size, size);
+              const rgba = this.ctx.getImageData(0, 0, size, size).data;
+              result = this.tracker.detect(rgba, size, size, now);
+            } catch {
+              return fail('Couldn’t read the camera image. Reopen the camera and try again.');
+            }
+            this.point(result ? { x: 1 - result.x, y: result.y } : null);
+          }
+          session.w = w;
+          session.h = h;
+        }
+        if (active()) requestFrame();
+      };
+      requestFrame();
+      return true;
+    }
+  }
+
+  globalThis.FlashCamera = FlashCamera;
+})();
